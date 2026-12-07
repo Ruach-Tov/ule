@@ -1,0 +1,4 @@
+{"decl": "a_dead", "module": "A", "startLine": 3, "endLine": 3}
+{"decl": "b_dead", "module": "B", "startLine": 3, "endLine": 3}
+{"decl": "c_live", "module": "C", "startLine": 1, "endLine": 1}
+{"decl": "s_live", "module": "S", "startLine": 3, "endLine": 3}

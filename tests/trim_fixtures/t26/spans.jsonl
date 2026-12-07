@@ -1,0 +1,3 @@
+{"decl": "MyNS.live_in_ns", "module": "Defs", "startLine": 3, "endLine": 3}
+{"decl": "MyNS.dead_in_ns", "module": "Defs", "startLine": 5, "endLine": 5}
+{"decl": "MyNS.ns_fact", "module": "Defs", "startLine": 7, "endLine": 7}

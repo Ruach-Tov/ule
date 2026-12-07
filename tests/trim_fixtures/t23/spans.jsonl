@@ -1,0 +1,4 @@
+{"decl": "Pt", "module": "Defs", "startLine": 1, "endLine": 3}
+{"decl": "Pt.y", "module": "Defs", "startLine": 3, "endLine": 3}
+{"decl": "Defs.dead_sibling", "module": "Defs", "startLine": 5, "endLine": 5}
+{"decl": "Defs.target_helper", "module": "Defs", "startLine": 7, "endLine": 7}

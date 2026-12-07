@@ -1,0 +1,1 @@
+{"must_survive_text": ["namespace Outer", "namespace Inner", "end Inner", "end Outer", "live_c"], "must_not_survive": ["dead_a", "dead_b"]}

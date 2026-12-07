@@ -138,6 +138,33 @@ E18: A retained #check, #guard_msgs, or anonymous example refers to an otherwise
      development artifacts? Either policy is coherent; leaving it implicit
      makes C1 ambiguous. (ChatGPT)
 
+### Trim Validity (surgery layer — multi-module tree operations, Medayek)
+T1: Trimming is build-preserving. The trimmed source tree builds successfully
+    under the pinned toolchain (G8 extended to tree scope), and for each TARGET:
+    it still exists, elaborates to the same type (S10 semantics), and its
+    transitive axiom dependencies are unchanged (S11 semantics applied post-trim).
+    Sub-properties:
+    T1a: The trimmed tree builds successfully (lake build succeeds).
+    T1b: Each TARGET exists post-trim and elaborates to the same type.
+    T1c: Each TARGET's transitive axiom dependencies are identical pre/post-trim
+         (compare via #print axioms per target).
+T2: Trim idempotence. Trimming a trimmed tree is a no-op — the second trim
+    produces byte-identical output. (Extends I1 to tree scope.)
+T3: Cut closure. No surviving source text references a deleted declaration name.
+    This is checkable STATICALLY (grep/parse) before attempting a build — a
+    violated T3 guarantees a violated T1a. T3 is a fast pre-flight for T1a.
+T4: Containment. A span nested inside another declaration's span is NOT a
+    removal unit. Structure fields, match arms, and auto-generated sub-declarations
+    whose spans fall within a parent command's span must not be independently cut.
+    (Pins the containment filter; D4 extended to span-level surgery.)
+T5: Splice integrity. When a dead module is removed, all import edges pointing
+    to it must be recursively re-pointed to the nearest surviving module in the
+    import chain. No surviving module may import a deleted module. (Pins the
+    recursive splice with memoization.)
+T6: Header safety. Trim never modifies header lines (import, open, namespace
+    declarations at the top of a file). Dead declarations whose spans overlap
+    or abut the header block are trimmed without disturbing header content.
+
 ### Structural Preservation
 P1: Output is valid Lean 4 syntax
 P2: Import statements are preserved (even if some imports become unused)
@@ -188,7 +215,8 @@ Each test case has a META-TEST: mutate the expected output and verify the test c
 
 ## CREDITS
 
-- medayek: test case design, property enumeration, clean-room methodology
+- medayek: test case design, property enumeration, clean-room methodology,
+  T1-T6 trim validity properties, surgery layer fixtures (Test23-25+)
 - Bocher (Ruach Tov Collective): S5b/S8, A1/A2, D1/D2/D3, M1-M4, G8,
   cascade-deadness spec gap, simp-set interaction analysis
 - ChatGPT (external review): S10/S11/S12, S5/S5b/S5c sorry contradiction fix,

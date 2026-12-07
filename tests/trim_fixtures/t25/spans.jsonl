@@ -1,0 +1,2 @@
+{"decl": "dead_first", "module": "Defs", "startLine": 1, "endLine": 3}
+{"decl": "live_second", "module": "Defs", "startLine": 5, "endLine": 5}

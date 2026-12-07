@@ -1,0 +1,3 @@
+{"decl": "Outer.Inner.dead_a", "module": "Defs", "startLine": 4, "endLine": 6}
+{"decl": "Outer.dead_b", "module": "Defs", "startLine": 8, "endLine": 8}
+{"decl": "Outer.live_c", "module": "Defs", "startLine": 10, "endLine": 10}

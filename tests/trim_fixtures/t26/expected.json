@@ -1,0 +1,1 @@
+{"cut_lines": [5], "must_survive_text": ["namespace MyNS", "end MyNS", "live_in_ns", "ns_fact"], "must_not_survive": ["dead_in_ns"]}
