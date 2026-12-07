@@ -17,7 +17,7 @@ theorem chain_0 : 0 = 0 := rfl
 theorem chain_1 : 0 = 0 ∧ 1 = 1 := ⟨chain_0, rfl⟩
 theorem chain_2 : (0 = 0 ∧ 1 = 1) ∧ 2 = 2 := ⟨chain_1, rfl⟩
 theorem chain_3 : ((0 = 0 ∧ 1 = 1) ∧ 2 = 2) ∧ 3 = 3 := ⟨chain_2, rfl⟩
-theorem chain_4 : True := by trivial
+theorem chain_4 : True := by have _ := chain_3; trivial  -- references chain_3: keeps the 20-link chain INTENT intact (fixture bug found in first honest red, 2026-12-06: chain_4 originally restarted a fresh chain, orphaning 0-3 — the tool CORRECTLY called them dead and the oracle was wrong)
 theorem chain_5 : True ∧ True := ⟨chain_4, chain_4⟩
 theorem chain_6 : True := chain_5.1
 theorem chain_7 : True ∧ True := ⟨chain_6, trivial⟩

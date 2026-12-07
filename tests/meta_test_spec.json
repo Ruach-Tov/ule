@@ -208,10 +208,11 @@
         "dead_simp_lemma"
       ],
       "expected_live": [
+        "myDouble",
         "simp_lemma",
         "target"
       ],
-      "meta_mutation": "If tool removes simp_lemma, target's `by simp` fails.",
+      "meta_mutation": "If tool marks simp_lemma dead, A1 violated: the lemma reaches the proof only through the simp tactic firing it.",
       "properties": [
         "S1",
         "E8"
@@ -354,6 +355,24 @@
       "meta_mutation": "If tool crashes on empty input, edge case E1 violated.",
       "properties": [
         "E1"
+      ]
+    },
+    {
+      "file": "Test21_NamespaceOverlap.lean",
+      "targets": [
+        "target"
+      ],
+      "expected_dead": [
+        "B.helper"
+      ],
+      "expected_live": [
+        "A.helper",
+        "target"
+      ],
+      "meta_mutation": "If tool confuses A.helper with B.helper (unqualified-name collision), E11 violated: either B.helper wrongly live or A.helper wrongly dead.",
+      "properties": [
+        "E11",
+        "G7"
       ]
     }
   ],

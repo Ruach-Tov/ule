@@ -39,11 +39,19 @@ def main (args : List String) : IO Unit := do
   let some targetIdx := env.getModuleIdx? modName
     | IO.eprintln s!"module {modName} not found in env"; return
   -- the set of decls DEFINED in the target module (user's own declarations)
+  -- PLUS the module-local INTERNAL decls (auxiliaries: `target._simp_1`,
+  -- `.proof_N`, match/eq lemmas). Internals are not NODES in the output,
+  -- but deps must be expanded THROUGH them or we lose paths like
+  -- target -> target._aux -> simp_lemma (Colony issue #1, red-phase
+  -- Test11 soundness violation, fixed 2026-12-06).
   let mut localDecls : NameSet := {}
+  let mut localInternal : NameSet := {}
   for (n, _) in env.constants.toList do
-    if n.isInternal then continue
     if env.getModuleIdxFor? n == some targetIdx then
-      localDecls := localDecls.insert n
+      if n.isInternal then
+        localInternal := localInternal.insert n
+      else
+        localDecls := localDecls.insert n
   -- extract deps for each local decl; keep only edges to OTHER local decls
   -- (builtins are external; we don't eliminate them, and reachability through
   --  them is irrelevant since they're always present)
@@ -62,7 +70,31 @@ def main (args : List String) : IO Unit := do
       | _ => ci.value?   -- fallback (covers any other value-bearing kinds)
     if let some v := valExpr? then
       for d in (exprDeps v) do deps := deps.insert d
-    let localEdges := deps.toList.filter (fun d => d != n && localDecls.contains d)
+    -- transitively expand through module-local internal decls (worklist):
+    let mut expanded : NameSet := {}
+    let mut work : List Name := deps.toList
+    let mut seen : NameSet := {}
+    while h : work ≠ [] do
+      let d := work.head h
+      work := work.tail
+      if seen.contains d then continue
+      seen := seen.insert d
+      if localInternal.contains d then
+        -- expand the internal decl's own deps into the worklist
+        if let some ci2 := env.find? d then
+          let mut ideps : NameSet := exprDeps ci2.type
+          let ival? : Option Expr := match ci2 with
+            | .thmInfo tv  => some tv.value
+            | .defnInfo dv => some dv.value
+            | .opaqueInfo ov => some ov.value
+            | _ => ci2.value?
+          if let some v := ival? then
+            for dd in (exprDeps v) do ideps := ideps.insert dd
+          for dd in ideps.toList do
+            if !seen.contains dd then work := dd :: work
+      else
+        expanded := expanded.insert d
+    let localEdges := expanded.toList.filter (fun d => d != n && localDecls.contains d)
     let dsJson := String.intercalate ", " (localEdges.map nameToJson)
     parts := parts.push (nameToJson n ++ ": [" ++ dsJson ++ "]")
   IO.println ("{" ++ String.intercalate ",\n " parts.toList ++ "}")

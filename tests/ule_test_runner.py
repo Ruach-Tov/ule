@@ -18,8 +18,14 @@ ULE_CORE = Path(__file__).parent.parent / "src" / "ule_core.py"
 
 
 def load_spec():
+    """Index spec entries by test-file stem (TDD session 2026-12-06: the
+    spec JSON is {description, tests: [{file: 'TestNN_X.lean', ...}]} but
+    main() looks up spec.get(test_name) with the STEM — the mismatch made
+    every test skip as 'No spec entry'. First honest bug of the red phase."""
     if SPEC_FILE.exists():
-        return json.loads(SPEC_FILE.read_text())
+        raw = json.loads(SPEC_FILE.read_text())
+        return {t["file"].removesuffix(".lean"): t
+                for t in raw.get("tests", [])}
     return {}
 
 

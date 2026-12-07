@@ -76,7 +76,10 @@ def analyze(deps, targets):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("deps_json")
-    ap.add_argument("--target", action="append", required=True,
+    # required=False (E1, 2026-12-06): empty input with zero targets must
+    # not crash — reachability from no roots is the empty set (everything
+    # dead; for an empty universe, both sets empty).
+    ap.add_argument("--target", action="append", default=[], required=False,
                     help="target theorem name(s); repeat for multiple roots")
     ap.add_argument("--emit", action="store_true", help="print the LIVE keep-set")
     ap.add_argument("--json", action="store_true")

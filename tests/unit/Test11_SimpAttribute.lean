@@ -17,11 +17,20 @@
   This test expects AGGRESSIVE (trace actual simp usage).
 -/
 
-@[simp]
-theorem simp_lemma : ∀ n : Nat, n + 0 = n := Nat.add_zero
+-- FIXTURE REPAIR (2026-12-06 red phase): the original simp_lemma restated
+-- Nat.add_zero, so core simp proved the target WITHOUT the local lemma —
+-- the proof term referenced only builtins and the tool CORRECTLY called
+-- simp_lemma dead (the oracle, not the tool, was wrong). To exercise A1
+-- the local lemma must be the ONLY route: a custom function core simp
+-- knows nothing about.
+def myDouble (n : Nat) : Nat := n + n
 
--- TARGET: uses simp_lemma via simp tactic
-theorem target : 42 + 0 = 42 := by simp
+@[simp]
+theorem simp_lemma : ∀ n : Nat, myDouble n = n + n := fun _ => rfl
+
+-- TARGET: uses simp_lemma via simp tactic (simp MUST unfold myDouble
+-- through simp_lemma; the rewrite lands in the proof term)
+theorem target : myDouble 21 = 42 := by simp
 
 -- DEAD: @[simp] but not used in target's proof
 @[simp]
