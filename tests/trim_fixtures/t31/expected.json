@@ -1,0 +1,1 @@
+{"reference_defs": "/- This is a comment block containing fake declarations:\ndef dead_looking : Nat := 0\ntheorem also_fake : True := trivial\nend SomeNamespace\n-/\n\ndef live_real : Nat := 7\n\ndef live_also : Nat := live_real + 1\n"}

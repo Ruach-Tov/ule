@@ -1,0 +1,1 @@
+{"reference_defs": "def live_a : Nat := 1  def live_c : Nat := 3\n\ntheorem sum_ac : live_a + live_c = 4 := rfl\n"}

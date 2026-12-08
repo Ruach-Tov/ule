@@ -1,0 +1,1 @@
+{"reference_defs": "def «weird name» : Nat := 1\n\ndef αβγ_live : Nat := «weird name» + 1\n\ntheorem target_uses_unicode : αβγ_live = 2 := rfl\n"}

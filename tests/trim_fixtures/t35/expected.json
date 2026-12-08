@@ -1,0 +1,1 @@
+{"reference_defs": "set_option maxRecDepth 1000\n\nset_option pp.all true\n\ndef live_helper : Nat := 42\n\nset_option maxHeartbeats 400000\n\ntheorem live_fact : live_helper = 42 := rfl\n", "notes": "CONSERVATIVE policy: all set_option commands preserved (they may affect live decls downstream); only the dead defs removed."}

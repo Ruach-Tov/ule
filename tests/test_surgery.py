@@ -77,3 +77,101 @@ def test_t26b_delimiter_inside_span(tmp_path):
     check_expectations(src, exp)
     d = (src / 'Defs.lean').read_text()
     assert d.count('namespace') == d.count('end '), 'scope unbalanced'
+
+
+# ─── CST-engine contract tests (Test28-35: adversarial formatting) ──────
+# These fixtures are DESIGNED to defeat line-based trimming — correct
+# output is only reachable via syntax-node (byte-range) surgery. They run
+# against ule_surgery.py's CST mode (--cst-table), which consumes the
+# command-node table emitted by ule_cst.lean. Until the CST engine lands,
+# these tests are EXPECTED RED (that's the TDD point).
+
+import re as _re
+
+
+def normalize(text):
+    """Parse-equivalence normalization: collapse whitespace runs, drop
+    blank lines — two sources that parse identically compare equal.
+    Byte-honest: operates on raw text, no decode/encode round-trips."""
+    lines = [ln.rstrip() for ln in text.splitlines()]
+    lines = [ln for ln in lines if ln.strip()]
+    return '\n'.join(_re.sub(r'\s+', ' ', ln) for ln in lines)
+
+
+CST_FIXTURES = ['t28', 't29', 't30', 't31', 't32', 't33', 't34', 't35']
+
+
+def run_cst_fixture(name, tmp):
+    """Like run_fixture but expects the CST pipeline:
+    1. ule_cst table for each src file (JSONL, written by ule_cst.lean —
+       or by the test harness calling it),
+    2. ule_surgery.py plan --cst-table TABLE ...,
+    3. apply, then parse-equivalence check vs reference_defs."""
+    fx = FX / name
+    work = tmp / name
+    shutil.copytree(fx / 'src', work / 'src')
+    table = work / 'cst_table.jsonl'
+    # The CST extractor is invoked by the harness (needs Lean toolchain);
+    # on machines without Lean, skip (integration runs on the enclave).
+    import shutil as _sh
+    lean = _sh.which('lean')
+    if lean is None:
+        import pytest
+        pytest.skip('lean toolchain not available for CST extraction')
+    r = subprocess.run(['lean', '--run',
+                        str(ROOT.parent / 'src' / 'ule_cst.lean'),
+                        str(work / 'src'), str(table)],
+                       capture_output=True, text=True)
+    assert r.returncode == 0, f'ule_cst failed: {r.stderr}'
+    plan = work / 'plan.json'
+    r = subprocess.run([sys.executable, str(SURGERY), 'plan',
+                        '--src', str(work / 'src'),
+                        '--dead', str(fx / 'census.tsv'),
+                        '--cst-table', str(table),
+                        '--fully-dead', str(fx / 'fully_dead.txt'),
+                        '--out', str(plan)],
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    r = subprocess.run([sys.executable, str(SURGERY), 'apply',
+                        '--src', str(work / 'src'),
+                        '--plan', str(plan)],
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    exp = json.load(open(fx / 'expected.json'))
+    got = (work / 'src' / 'Defs.lean').read_bytes().decode('utf-8')
+    want = exp['reference_defs']
+    assert normalize(got) == normalize(want), (
+        f'{name}: trimmed Defs.lean does not parse-match reference\n'
+        f'--- got ---\n{got}\n--- want ---\n{want}')
+
+
+def test_t28_multi_decl_one_line(tmp_path):
+    run_cst_fixture('t28', tmp_path)
+
+
+def test_t29_one_decl_many_lines(tmp_path):
+    run_cst_fixture('t29', tmp_path)
+
+
+def test_t30_dead_between_live_same_line(tmp_path):
+    run_cst_fixture('t30', tmp_path)
+
+
+def test_t31_comment_camouflage(tmp_path):
+    run_cst_fixture('t31', tmp_path)
+
+
+def test_t32_where_and_termination(tmp_path):
+    run_cst_fixture('t32', tmp_path)
+
+
+def test_t33_attributes_and_doc(tmp_path):
+    run_cst_fixture('t33', tmp_path)
+
+
+def test_t34_unicode_byte_offsets(tmp_path):
+    run_cst_fixture('t34', tmp_path)
+
+
+def test_t35_set_option_conservative(tmp_path):
+    run_cst_fixture('t35', tmp_path)
