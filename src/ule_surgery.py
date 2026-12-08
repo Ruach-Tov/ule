@@ -173,6 +173,11 @@ def build_splice_tables(orig_src, fully_dead):
 
 
 def cmd_plan(args):
+    if args.cst_table:
+        return cmd_plan_cst(args)
+    if not args.spans:
+        print('error: need --spans or --cst-table', file=sys.stderr)
+        return 1
     dead = set()
     with open(args.dead) as f:
         for line in f:
@@ -223,6 +228,114 @@ def cmd_plan(args):
     print(f"plan -> {args.out}")
 
 
+def cmd_plan_cst(args):
+    """v4 byte-engine planning from the ule_cst.lean command-node table.
+
+    Cut rule: a command node is cut iff it has >=1 decl name and ALL its
+    names are census-dead. Nodes with no names (header, section,
+    namespace, end, open, set_option, eoi) are NEVER cut — scope/option
+    bugs impossible by construction (the three build laws, law 3).
+    Byte-honest: offsets are BYTES (T34); apply slices bytes.
+    """
+    dead = set()
+    with open(args.dead) as f:
+        for line in f:
+            mod, decl = line.rstrip('\n').split('\t')
+            dead.add(decl)
+    fully_dead = set(open(args.fully_dead).read().split())
+    fully_dead.discard('')
+
+    by_file = defaultdict(list)
+    with open(args.cst_table) as f:
+        for line in f:
+            r = json.loads(line)
+            by_file[r['file']].append(r)
+    # Node tiling: lean's getTrailingTailPos? proved unreliable for
+    # multi-line bodies (Test32: def node ended at ':=' line). Command
+    # nodes TILE the file, so each node's effective end = next node's
+    # start (eoi's start = file length). Recompute endByte accordingly:
+    for rel, nodes in by_file.items():
+        nodes.sort(key=lambda r: r['idx'])
+        for a, b in zip(nodes, nodes[1:]):
+            a['endByte'] = b['startByte']
+
+    resolve = build_splice_tables(args.src, fully_dead)
+    plan = {"delete_modules": sorted(fully_dead), "engine": "cst",
+            "edits": {}, "stats": defaultdict(int)}
+
+    for rel, nodes in by_file.items():
+        mod = rel[:-5].replace('/', '.')
+        if mod in fully_dead:
+            continue
+        cuts = []
+        for nd in nodes:
+            names = nd.get('names', [])
+            if not names:
+                continue
+            # match census names: census uses fully-qualified kernel
+            # names; table emits namespace-qualified. Match if the node's
+            # EVERY name is dead under suffix-tolerant comparison:
+            def is_dead(n):
+                if n in dead:
+                    return True
+                # tolerate root-namespace differences (e.g. census
+                # '_root_.Foo.bar' vs table 'Foo.bar'):
+                return any(d == n or d.endswith('.' + n) for d in dead)                     if '.' not in n else False
+            if all(is_dead(n) for n in names):
+                cuts.append((nd['startByte'], nd['endByte'], names))
+                plan["stats"]["nodes_cut"] += 1
+        # import splice info (line-based on the header, which CST never cuts):
+        p = os.path.join(args.src, rel)
+        splices = {}
+        if os.path.exists(p):
+            for i, line in enumerate(read_lines(p), 1):
+                mm = IMPORT_RE.match(line)
+                if mm and mm.group(1) in fully_dead:
+                    splices[i] = resolve(mm.group(1))
+        if cuts or splices:
+            plan["edits"][rel] = {
+                "byte_cuts": [(s, e) for s, e, _ in cuts],
+                "cut_names": [n for _, _, ns in cuts for n in ns],
+                "splice_imports": splices}
+            plan["stats"]["files_edited"] += 1
+            plan["stats"]["imports_spliced"] += len(splices)
+    plan["stats"] = dict(plan["stats"])
+    with open(args.out, 'w') as f:
+        json.dump(plan, f, indent=1)
+    print(json.dumps(plan["stats"]))
+    print(f"plan -> {args.out}")
+
+
+def apply_cst_edits(src_root, rel, ed):
+    """Byte-range application: slice BYTES (T34 UTF-8 honesty), then do
+    line-based import splicing on the decoded result."""
+    p = os.path.join(src_root, rel)
+    data = open(p, 'rb').read()
+    cuts = sorted(ed.get('byte_cuts', []), reverse=True)
+    for s, e in cuts:
+        data = data[:s] + data[e:]
+    text = data.decode('utf-8')
+    splices = {int(k): v for k, v in ed.get('splice_imports', {}).items()}
+    if splices:
+        out = []
+        seen = set()
+        for i, line in enumerate(text.splitlines(keepends=True), 1):
+            if i in splices:
+                for imp in splices[i]:
+                    if imp not in seen:
+                        seen.add(imp)
+                        out.append(f'import {imp}\n')
+                continue
+            mm = IMPORT_RE.match(line)
+            if mm:
+                if mm.group(1) in seen:
+                    continue
+                seen.add(mm.group(1))
+            out.append(line)
+        text = ''.join(out)
+    open(p, 'w').write(text)
+
+
 def cmd_apply(args):
     plan = json.load(open(args.plan))
     n_del = 0
@@ -232,6 +345,12 @@ def cmd_apply(args):
             os.unlink(p)
             n_del += 1
     n_edit = 0
+    if plan.get("engine") == "cst":
+        for rel, ed in plan["edits"].items():
+            apply_cst_edits(args.src, rel, ed)
+            n_edit += 1
+        print(f"applied(cst): {n_del} modules deleted, {n_edit} files edited")
+        return
     for mod, ed in plan["edits"].items():
         p = os.path.join(args.src, mod.replace('.', '/') + '.lean')
         if not os.path.exists(p):
@@ -267,7 +386,8 @@ def main():
     p1 = sub.add_parser('plan')
     p1.add_argument('--src', required=True)
     p1.add_argument('--dead', required=True)
-    p1.add_argument('--spans', required=True)
+    p1.add_argument('--spans', help='declRangeExt spans (line engine)')
+    p1.add_argument('--cst-table', help='ule_cst.lean table (byte engine, v4)')
     p1.add_argument('--fully-dead', required=True)
     p1.add_argument('--out', default='surgery_plan.json')
     p1.set_defaults(fn=cmd_plan)

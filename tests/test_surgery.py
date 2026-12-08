@@ -110,18 +110,21 @@ def run_cst_fixture(name, tmp):
     fx = FX / name
     work = tmp / name
     shutil.copytree(fx / 'src', work / 'src')
+    # elan needs a toolchain pin to resolve `lean` outside a project:
+    (work / 'src' / 'lean-toolchain').write_text('leanprover/lean4:v4.33.1\n')
     table = work / 'cst_table.jsonl'
     # The CST extractor is invoked by the harness (needs Lean toolchain);
     # on machines without Lean, skip (integration runs on the enclave).
     import shutil as _sh
-    lean = _sh.which('lean')
-    if lean is None:
+    lean_cmd = os.environ.get('ULE_LEAN_CMD')
+    if lean_cmd is None and _sh.which('lean') is None:
         import pytest
         pytest.skip('lean toolchain not available for CST extraction')
-    r = subprocess.run(['lean', '--run',
+    base = lean_cmd.split() if lean_cmd else ['lean']
+    r = subprocess.run(base + ['--run',
                         str(ROOT.parent / 'src' / 'ule_cst.lean'),
                         str(work / 'src'), str(table)],
-                       capture_output=True, text=True)
+                       capture_output=True, text=True, cwd=str(work / 'src'))
     assert r.returncode == 0, f'ule_cst failed: {r.stderr}'
     plan = work / 'plan.json'
     r = subprocess.run([sys.executable, str(SURGERY), 'plan',
